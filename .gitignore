@@ -1,0 +1,6 @@
+target/
+data/
+.env
+nbactions.xml
+nb-configuration.xml
+*.log
