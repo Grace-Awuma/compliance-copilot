@@ -25,11 +25,11 @@ public class AskMain {
     private static final String USER_ID = "grace";
 
     public static void main(String[] args) throws Exception {
-        CompletableFuture<ActorRef<SessionManager.Command>> ready = new CompletableFuture<>();
+        CompletableFuture<CopilotRefs> ready = new CompletableFuture<>();
         ActorSystem<Void> system = ActorSystem.create(
                 Guardian.create(false, ready::complete), "CopilotSystem");
 
-        ActorRef<SessionManager.Command> sessions = ready.get(30, TimeUnit.SECONDS);
+        ActorRef<SessionManager.Command> sessions = ready.get(30, TimeUnit.SECONDS).sessions();
 
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
         System.out.println();

@@ -5,6 +5,8 @@ import akka.actor.typed.Behavior;
 import akka.actor.typed.SupervisorStrategy;
 import akka.actor.typed.javadsl.Behaviors;
 import akka.cluster.typed.Cluster;
+import akka.cluster.typed.ClusterSingleton;
+import akka.cluster.typed.SingletonActor;
 import copilot.ask.AnswerActor;
 import copilot.ask.CitationCheckerActor;
 import copilot.ask.RetrieverActor;
@@ -18,8 +20,8 @@ import java.util.function.Consumer;
 
 /**
  * Root actor. Creates the shared helpers, spawns every worker actor under
- * supervision, optionally starts ingestion, and hands the SessionManager to
- * whoever started the system (the console now, the HTTP server later).
+ * supervision, runs ingestion as a Cluster Singleton, and hands the
+ * entry-point actors to whoever started the system (HTTP server or console).
  */
 public class Guardian {
 
@@ -27,10 +29,9 @@ public class Guardian {
 
     /**
      * @param runIngestion true to load the CSV into Qdrant on startup
-     * @param onReady      called once with the SessionManager, so questions can be sent to it
+     * @param onReady      called once with the entry-point actors
      */
-    public static Behavior<Void> create(boolean runIngestion,
-                                        Consumer<ActorRef<SessionManager.Command>> onReady) {
+    public static Behavior<Void> create(boolean runIngestion, Consumer<CopilotRefs> onReady) {
         return Behaviors.setup(context -> {
             Cluster cluster = Cluster.get(context.getSystem());
             context.getLog().info("Compliance Copilot started. Node address: {}",
@@ -44,8 +45,11 @@ public class Guardian {
             // ----- Loading side -----
             ActorRef<EmbeddingActor.Command> embedder = context.spawn(
                     supervised(EmbeddingActor.create(openAi, repo)), "embedder");
-            ActorRef<IngestionActor.Command> ingestion = context.spawn(
-                    supervised(IngestionActor.create(embedder)), "ingestion");
+
+            // Cluster Singleton: exactly ONE ingestion actor in the whole cluster,
+            // however many nodes run. We get back a proxy that routes to it.
+            ActorRef<IngestionActor.Command> ingestion = ClusterSingleton.get(context.getSystem())
+                    .init(SingletonActor.of(supervised(IngestionActor.create(embedder)), "ingestion"));
 
             // ----- Asking side -----
             ActorRef<RetrieverActor.Command> retriever = context.spawn(
@@ -61,7 +65,7 @@ public class Guardian {
                 ingestion.tell(new IngestionActor.StartIngestion(CSV_PATH));
             }
 
-            onReady.accept(sessionManager);
+            onReady.accept(new CopilotRefs(sessionManager, ingestion));
             return Behaviors.empty();
         });
     }
