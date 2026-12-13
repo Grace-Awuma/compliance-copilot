@@ -69,6 +69,12 @@ public class AskMain {
         System.out.println("  Retrieved:   " + a.retrievedIds());
         System.out.println("  Cited:       " + a.citedIds());
         System.out.println("  Unsupported: " + (a.unsupportedIds().isEmpty() ? "none" : a.unsupportedIds()));
+        if (a.refusal()) {
+            System.out.println("  (refusal: the controls don't cover this question)");
+        }
+        if (a.blocked()) {
+            System.out.println("  (blocked: the answer had no citations, possible prompt injection)");
+        }
         if (a.fallback()) {
             System.out.println("  (fallback message: a service failed)");
         }

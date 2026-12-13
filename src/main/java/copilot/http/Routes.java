@@ -46,6 +46,11 @@ public class Routes extends AllDirectives {
         if (req.question() == null || req.question().isBlank()) {
             return complete(StatusCodes.BAD_REQUEST, "The 'question' field is required.");
         }
+        int maxLength = system.settings().config().getInt("copilot.http.max-question-length");
+        if (req.question().length() > maxLength) {
+            return complete(StatusCodes.BAD_REQUEST,
+                    "The question is too long (maximum " + maxLength + " characters).");
+        }
         String userId = (req.userId() == null || req.userId().isBlank()) ? "anonymous" : req.userId();
 
         // AskPattern.ask: send a message to an actor from outside the actor system

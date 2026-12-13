@@ -118,7 +118,7 @@ public class SessionActor extends AbstractBehavior<SessionActor.Command> {
         RetrieverActor.Retrieved result = wrapped.result();
         if (result.error() != null) {
             finish("The search service is unavailable right now. Please try again shortly.",
-                    List.of(), List.of(), List.of(), true);
+                    List.of(), List.of(), List.of(), false, false, true);
             return this;
         }
         currentControls = result.controls();
@@ -131,7 +131,7 @@ public class SessionActor extends AbstractBehavior<SessionActor.Command> {
     private Behavior<Command> onGenerated(WrappedGenerated wrapped) {
         AnswerActor.Generated result = wrapped.result();
         if (result.fallback()) {
-            finish(result.answer(), ids(currentControls), List.of(), List.of(), true);
+            finish(result.answer(), ids(currentControls), List.of(), List.of(), false, false, true);
             return this;
         }
         checker.tell(new CitationCheckerActor.Check(result.answer(), currentControls, checkedAdapter));
@@ -141,17 +141,20 @@ public class SessionActor extends AbstractBehavior<SessionActor.Command> {
     /** Done: reply to the asker. */
     private Behavior<Command> onChecked(WrappedChecked wrapped) {
         CitationCheckerActor.Checked result = wrapped.result();
-        finish(result.answer(), ids(currentControls), result.citedIds(), result.unsupportedIds(), false);
+        finish(result.answer(), ids(currentControls), result.citedIds(), result.unsupportedIds(),
+                result.refusal(), result.blocked(), false);
         return this;
     }
 
     /** Sends the final answer, records the turn in history, and starts the next question. */
     private void finish(String answer, List<String> retrievedIds, List<String> citedIds,
-                        List<String> unsupportedIds, boolean fallback) {
+                        List<String> unsupportedIds, boolean refusal, boolean blocked, boolean fallback) {
         current.replyTo().tell(new CopilotAnswer(current.question(), answer,
-                retrievedIds, citedIds, unsupportedIds, fallback));
+                retrievedIds, citedIds, unsupportedIds, refusal, blocked, fallback));
 
-        if (!fallback) {
+        // Keep failed and blocked turns out of the history, so an injection
+        // attempt can't carry over into later questions
+        if (!fallback && !blocked) {
             history.add("Q: " + current.question() + "\nA: " + answer);
             if (history.size() > HISTORY_TURNS) {
                 history.remove(0);

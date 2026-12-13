@@ -18,7 +18,7 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Step 1 of answering: finds the TOP_K controls closest in meaning to the question.
+ * Step 1 of answering: finds the top-k controls closest in meaning to the question.
  * Embeds the question with OpenAI, then searches Qdrant (both on the blocking pool).
  */
 public class RetrieverActor extends AbstractBehavior<RetrieverActor.Command> {
@@ -37,7 +37,6 @@ public class RetrieverActor extends AbstractBehavior<RetrieverActor.Command> {
     private record SearchFinished(Retrieve request, List<Control> controls, Throwable error)
             implements Command {}
 
-    public static final int TOP_K = 5;
     private static final int TIMEOUT_SECONDS = 20;
 
     // ---------- Setup ----------
@@ -45,6 +44,7 @@ public class RetrieverActor extends AbstractBehavior<RetrieverActor.Command> {
     private final OpenAiService openAi;
     private final ControlRepository repo;
     private final Executor blocking;
+    private final int topK;   // how many controls to retrieve (copilot.retrieval.top-k in application.conf)
 
     public static Behavior<Command> create(OpenAiService openAi, ControlRepository repo) {
         return Behaviors.setup(context -> new RetrieverActor(context, openAi, repo));
@@ -56,6 +56,7 @@ public class RetrieverActor extends AbstractBehavior<RetrieverActor.Command> {
         this.repo = repo;
         this.blocking = context.getSystem().dispatchers()
                 .lookup(DispatcherSelector.fromConfig("blocking-io-dispatcher"));
+        this.topK = context.getSystem().settings().config().getInt("copilot.retrieval.top-k");
     }
 
     // ---------- Message handling ----------
@@ -70,7 +71,7 @@ public class RetrieverActor extends AbstractBehavior<RetrieverActor.Command> {
 
     private Behavior<Command> onRetrieve(Retrieve msg) {
         CompletableFuture<List<Control>> work = CompletableFuture
-                .supplyAsync(() -> repo.search(openAi.embed(msg.question()), TOP_K), blocking)
+                .supplyAsync(() -> repo.search(openAi.embed(msg.question()), topK), blocking)
                 .orTimeout(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 
         getContext().pipeToSelf(work, (controls, error) -> new SearchFinished(msg, controls, error));
